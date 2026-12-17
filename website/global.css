@@ -1,0 +1,42 @@
+/* =========================================================
+   MYCHATBOT — GLOBAL COLOR THEME
+   Change the values below to re-theme the ENTIRE website.
+   No other file contains color values.
+   Theme: Ivory + Champagne
+   ========================================================= */
+:root {
+  /* Background Colors */
+  --color-background: #FFFCF2;
+  --color-background-secondary: #F8F0D9;
+
+  /* Brand Colors */
+  --color-primary: #E5D18D;
+  --color-primary-dark: #B69A48;
+
+  /* Text Colors */
+  --color-text-primary: #34312B;
+  --color-text-secondary: #756D5D;
+
+  /* Surface Colors */
+  --color-card: #FFFFFF;
+  --color-border: #EAE3D2;
+
+  /* UI Colors */
+  --color-button-text: #34312B;
+  --color-link: #B69A48;
+  --color-hover: #F8F0D9;
+
+  /* Effects */
+  --shadow-card: 0 4px 20px rgba(52, 49, 43, 0.06);
+}
+
+/* Base elements use the theme variables */
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-text-primary);
+}
+a { color: var(--color-link); }
+a:hover { color: var(--color-primary-dark); }
+::selection { background: var(--color-primary); color: var(--color-button-text); }

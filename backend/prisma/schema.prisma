@@ -1,0 +1,307 @@
+// Database schema + migrations (PostgreSQL on Neon). Prisma owns the tables; the FastAPI backend
+// reads and writes them through SQLAlchemy (app/models). Keep the two in sync: change this file,
+// run `npm run db:migrate:dev -- --name what_changed`, then update the matching model in app/models.
+//
+// Migrations need a DIRECT (non-pooled) Neon connection: DIRECT_URL in backend/.env.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DIRECT_URL")
+}
+
+enum UserRole {
+  super_admin
+  org_admin
+  org_member
+
+  @@map("user_role")
+}
+
+model Organization {
+  id            String   @id @db.VarChar(36)
+  name          String   @db.VarChar(200)
+  slug          String   @unique @db.VarChar(120)
+  industry      String?  @db.VarChar(100)
+  website       String?  @db.VarChar(300)
+  contact_email String?  @db.VarChar(255)
+  is_active     Boolean  @default(true)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  users             User[]
+  audit_logs        AuditLog[]
+  chatbots          Chatbot[]
+  chatbot_domains   ChatbotDomain[]
+  knowledge_documents KnowledgeDocument[]
+  document_chunks   DocumentChunk[]
+  conversations     Conversation[]
+  messages          Message[]
+  usage_records     UsageRecord[]
+
+  @@map("organizations")
+}
+
+model User {
+  id              String    @id @db.VarChar(36)
+  organization_id String?   @db.VarChar(36) // NULL only for platform super admins
+  email           String    @unique @db.VarChar(255)
+  full_name       String    @db.VarChar(200)
+  password_hash   String    @db.VarChar(255)
+  role            UserRole  @default(org_member)
+  is_active       Boolean   @default(true)
+  last_login_at   DateTime? @db.Timestamptz(6)
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime  @default(now()) @db.Timestamptz(6)
+
+  organization          Organization?        @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  password_reset_tokens PasswordResetToken[]
+  audit_logs            AuditLog[]
+  chatbots_created      Chatbot[]
+  documents_uploaded    KnowledgeDocument[]
+  conversations         Conversation[]
+
+  @@index([organization_id])
+  @@map("users")
+}
+
+model PasswordResetToken {
+  id         String    @id @db.VarChar(36)
+  user_id    String    @db.VarChar(36)
+  token_hash String    @unique @db.VarChar(64)
+  expires_at DateTime  @db.Timestamptz(6)
+  used_at    DateTime? @db.Timestamptz(6)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@map("password_reset_tokens")
+}
+
+model AuditLog {
+  id              String   @id @db.VarChar(36)
+  organization_id String?  @db.VarChar(36)
+  user_id         String?  @db.VarChar(36)
+  action          String   @db.VarChar(100)
+  target_type     String?  @db.VarChar(50)
+  target_id       String?  @db.VarChar(36)
+  details         Json?    @db.Json
+  ip_address      String?  @db.VarChar(64)
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization? @relation(fields: [organization_id], references: [id], onDelete: SetNull)
+  user         User?         @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+  @@index([organization_id])
+  @@index([user_id])
+  @@index([action])
+  @@index([created_at])
+  @@map("audit_logs")
+}
+
+model Chatbot {
+  id                    String   @id @db.VarChar(36)
+  organization_id       String   @db.VarChar(36)
+  public_id             String   @unique @db.VarChar(64)
+  created_by            String?  @db.VarChar(36)
+  name                  String   @db.VarChar(120)
+  description           String?  @db.VarChar(500)
+  welcome_message       String   @db.VarChar(500)
+  instructions          String   @default("") @db.Text
+  language              String   @default("en") @db.VarChar(10)
+  is_active             Boolean  @default(true)
+  tone                  String   @default("professional") @db.VarChar(30)
+  response_length       String   @default("medium") @db.VarChar(20)
+  temperature           Float    @default(0.3)
+  fallback_message      String   @db.VarChar(500)
+  strict_knowledge_only Boolean  @default(true)
+  max_history_messages  Int      @default(6)
+  widget_title          String   @db.VarChar(80)
+  brand_color           String   @default("#E5D18D") @db.VarChar(7)
+  text_color            String   @default("#34312B") @db.VarChar(7)
+  position              String   @default("bottom-right") @db.VarChar(20)
+  avatar_url            String?  @db.VarChar(500)
+  launcher_text         String   @default("Chat with us") @db.VarChar(40)
+  input_placeholder     String   @default("Type your question…") @db.VarChar(80)
+  created_at            DateTime @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  creator      User?        @relation(fields: [created_by], references: [id], onDelete: SetNull)
+
+  domains             ChatbotDomain[]
+  knowledge_documents KnowledgeDocument[]
+  document_chunks     DocumentChunk[]
+  conversations       Conversation[]
+  messages            Message[]
+  usage_records       UsageRecord[]
+
+  @@index([organization_id])
+  @@map("chatbots")
+}
+
+model ChatbotDomain {
+  id              String   @id @db.VarChar(36)
+  organization_id String   @db.VarChar(36)
+  chatbot_id      String   @db.VarChar(36)
+  domain          String   @db.VarChar(255)
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  chatbot      Chatbot      @relation(fields: [chatbot_id], references: [id], onDelete: Cascade)
+
+  @@unique([chatbot_id, domain], map: "uq_chatbot_domain")
+  @@index([organization_id])
+  @@index([chatbot_id])
+  @@map("chatbot_domains")
+}
+
+model KnowledgeDocument {
+  id                String    @id @db.VarChar(36)
+  organization_id   String    @db.VarChar(36)
+  chatbot_id        String    @db.VarChar(36)
+  uploaded_by       String?   @db.VarChar(36)
+  title             String    @db.VarChar(255)
+  original_filename String    @db.VarChar(255)
+  file_type         String    @db.VarChar(10) // pdf | docx | txt | text
+  file_size         Int
+  storage_path      String    @db.VarChar(500)
+  checksum_sha256   String    @db.VarChar(64)
+  status            String    @default("pending") @db.VarChar(20) // pending | processing | ready | failed
+  error_message     String?   @db.VarChar(1000)
+  page_count        Int?
+  char_count        Int       @default(0)
+  chunk_count       Int       @default(0)
+  token_estimate    Int       @default(0)
+  embedding_model   String?   @db.VarChar(100)
+  embedding_dim     Int?
+  processed_at      DateTime? @db.Timestamptz(6)
+  created_at        DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime  @default(now()) @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  chatbot      Chatbot      @relation(fields: [chatbot_id], references: [id], onDelete: Cascade)
+  uploader     User?        @relation(fields: [uploaded_by], references: [id], onDelete: SetNull)
+  chunks       DocumentChunk[]
+
+  @@unique([chatbot_id, checksum_sha256], map: "uq_chatbot_document_checksum")
+  @@index([organization_id])
+  @@index([chatbot_id])
+  @@index([status])
+  @@map("knowledge_documents")
+}
+
+model DocumentChunk {
+  id              String   @id @db.VarChar(36) // also the Qdrant point ID
+  organization_id String   @db.VarChar(36)
+  chatbot_id      String   @db.VarChar(36)
+  document_id     String   @db.VarChar(36)
+  chunk_index     Int
+  page_number     Int?
+  content         String   @db.Text
+  char_count      Int
+  token_estimate  Int
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization      @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  chatbot      Chatbot           @relation(fields: [chatbot_id], references: [id], onDelete: Cascade)
+  document     KnowledgeDocument @relation(fields: [document_id], references: [id], onDelete: Cascade)
+
+  @@index([organization_id])
+  @@index([chatbot_id])
+  @@index([document_id])
+  @@map("document_chunks")
+}
+
+model Conversation {
+  id                String    @id @db.VarChar(36)
+  organization_id   String    @db.VarChar(36)
+  chatbot_id        String    @db.VarChar(36)
+  channel           String    @default("widget") @db.VarChar(20) // widget | playground
+  visitor_id        String?   @db.VarChar(64)
+  user_id           String?   @db.VarChar(36)
+  title             String    @default("") @db.VarChar(200)
+  origin            String?   @db.VarChar(255)
+  page_url          String?   @db.VarChar(1000)
+  user_agent        String?   @db.VarChar(500)
+  message_count     Int       @default(0)
+  unanswered_count  Int       @default(0)
+  total_tokens      Int       @default(0)
+  last_message_at   DateTime? @db.Timestamptz(6)
+  created_at        DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime  @default(now()) @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  chatbot      Chatbot      @relation(fields: [chatbot_id], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  messages     Message[]
+  usage_records UsageRecord[]
+
+  @@index([organization_id, chatbot_id, last_message_at], map: "ix_conversations_org_bot_last")
+  @@index([organization_id])
+  @@index([chatbot_id])
+  @@index([visitor_id])
+  @@map("conversations")
+}
+
+model Message {
+  id               String   @id @db.VarChar(36)
+  organization_id  String   @db.VarChar(36)
+  chatbot_id       String   @db.VarChar(36)
+  conversation_id  String   @db.VarChar(36)
+  role             String   @db.VarChar(20) // user | assistant
+  content          String   @db.Text
+  status           String?  @db.VarChar(20) // answered | unanswered | blocked | error (assistant only)
+  sources          Json?    @db.Json
+  model            String?  @db.VarChar(100)
+  input_tokens     Int      @default(0)
+  output_tokens    Int      @default(0)
+  thinking_tokens  Int      @default(0)
+  total_tokens     Int      @default(0)
+  latency_ms       Int?
+  context_chunks   Int      @default(0)
+  error_code       String?  @db.VarChar(50)
+  feedback         Int?     @db.SmallInt
+  created_at       DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  chatbot      Chatbot      @relation(fields: [chatbot_id], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+
+  @@index([organization_id])
+  @@index([chatbot_id])
+  @@index([conversation_id])
+  @@index([status])
+  @@index([created_at])
+  @@map("messages")
+}
+
+// Usage ledger: one row per AI call. Tokens only, never prices.
+model UsageRecord {
+  id              String   @id @db.VarChar(36)
+  organization_id String   @db.VarChar(36)
+  chatbot_id      String?  @db.VarChar(36)
+  conversation_id String?  @db.VarChar(36)
+  usage_type      String   @db.VarChar(30) // chat | query_embedding | document_embedding
+  model           String?  @db.VarChar(100)
+  input_tokens    Int      @default(0)
+  output_tokens   Int      @default(0)
+  thinking_tokens Int      @default(0)
+  total_tokens    Int      @default(0)
+  estimated       Boolean  @default(false)
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization  @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  chatbot      Chatbot?      @relation(fields: [chatbot_id], references: [id], onDelete: SetNull)
+  conversation Conversation? @relation(fields: [conversation_id], references: [id], onDelete: SetNull)
+
+  @@index([organization_id, created_at], map: "ix_usage_org_created")
+  @@index([organization_id])
+  @@index([chatbot_id])
+  @@map("usage_records")
+}
