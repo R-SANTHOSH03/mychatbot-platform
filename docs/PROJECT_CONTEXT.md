@@ -23,7 +23,7 @@ One platform, one backend, many companies (tenants). Each company registers, get
 | Frontend | Next.js 15.1.3 (app router), React 19, TypeScript 5.7 (`frontend/package.json`), no UI/chart libs |
 | Database | PostgreSQL on **Neon** (`main` branch). Schema + migrations owned by **Prisma 6** (`backend/prisma`); runtime access via SQLAlchemy |
 | Vector DB | Qdrant (one shared collection, tenant-filtered) |
-| AI | Google Gemini via `google-genai`: chat model (default `gemini-2.5-flash`) and embedding model (default `gemini-embedding-001`, dim 768) |
+| AI | Google Gemini via `google-genai`: chat model (default `gemini-2.5-flash-lite`) and embedding model (default `gemini-embedding-001`, dim 768) |
 | Documents | `pypdf` (PDF), `python-docx` (DOCX), plain text |
 | Widget | `widget.js` (ES5 loader, Shadow DOM launcher) + iframe page `/embed/[publicId]` |
 | Marketing site | Static HTML/CSS in `website/` (separate from the app) |

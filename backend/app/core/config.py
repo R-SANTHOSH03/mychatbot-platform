@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     # ---------- Phase 4: AI chat engine ----------
     # Chat (answer-generation) model, separate from EMBEDDING_MODEL.
     # Check Google's current model list before changing it.
-    CHAT_MODEL: str = "gemini-2.5-flash"
+    CHAT_MODEL: str = "gemini-2.5-flash-lite"
     # "" = model default | "0" = thinking off (Flash models; faster + cheaper) | "-1" = dynamic | N = token budget.
     # Some models (e.g. Pro) do not accept "0": set "" or a positive budget for them.
     CHAT_THINKING_BUDGET: str = "0"
